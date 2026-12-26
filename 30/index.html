@@ -34,6 +34,10 @@
             color: #fff;
             text-align: center;
             overflow: hidden;
+            touch-action: none;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
         }
 
         .cutouts {
@@ -108,13 +112,19 @@
         const FIELD_RADIUS = 1.4; // in average photo sizes
         const SPRING = 110;
         const DAMPING = 11;
+        const RETURN_SPRING = 14;
+        const RETURN_DAMPING = 6;
+        const AIR_DRAG = 1.1;
+        const BOUNCE = 0.75;
+        const MAX_THROW = 3000;
+        const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
         const frame = document.querySelector('.cutouts');
         const items = [...frame.children].map(el => {
             const ratio = el.getAttribute('width') / el.getAttribute('height');
             const h = Math.min(1 / Math.sqrt(ratio), 1.35);
             const w = h * ratio;
-            return { el, w, h, slot: Math.max(w, h), pushX: 0, pushY: 0, speedX: 0, speedY: 0 };
+            return { el, w, h, slot: Math.max(w, h), x: 0, y: 0, pushX: 0, pushY: 0, speedX: 0, speedY: 0, angle: 0, spin: 0, state: 'track' };
         });
         const totalSlots = items.reduce((sum, item) => sum + item.slot, 0);
         let slotStart = 0;
@@ -154,26 +164,72 @@
             return [0, (1 - d / down) * maxY];
         }
 
-        function draw(dt = 0) {
-            const radius = FIELD_RADIUS * size;
-            for (const item of items) {
-                const [x, y] = trackPosition(item);
-                let targetX = 0;
-                let targetY = 0;
-                if (mouse.active) {
-                    const dx = x + item.w * size / 2 - mouse.x;
-                    const dy = y + item.h * size / 2 - mouse.y;
-                    const distance = Math.hypot(dx, dy) || 1;
-                    if (distance < radius) {
-                        targetX = dx / distance * (radius - distance);
-                        targetY = dy / distance * (radius - distance);
-                    }
+        function followTrack(item, trackX, trackY, dt) {
+            let targetX = 0;
+            let targetY = 0;
+            if (mouse.active) {
+                const radius = FIELD_RADIUS * size;
+                const dx = trackX + item.w * size / 2 - mouse.x;
+                const dy = trackY + item.h * size / 2 - mouse.y;
+                const distance = Math.hypot(dx, dy) || 1;
+                if (distance < radius) {
+                    targetX = dx / distance * (radius - distance);
+                    targetY = dy / distance * (radius - distance);
                 }
-                item.speedX += ((targetX - item.pushX) * SPRING - item.speedX * DAMPING) * dt;
-                item.speedY += ((targetY - item.pushY) * SPRING - item.speedY * DAMPING) * dt;
-                item.pushX += item.speedX * dt;
-                item.pushY += item.speedY * dt;
-                item.el.style.transform = `translate3d(${x + item.pushX}px, ${y + item.pushY}px, 0)`;
+            }
+            const returning = item.state === 'returning';
+            const spring = returning ? RETURN_SPRING : SPRING;
+            const damping = returning ? RETURN_DAMPING : DAMPING;
+            item.speedX += ((targetX - item.pushX) * spring - item.speedX * damping) * dt;
+            item.speedY += ((targetY - item.pushY) * spring - item.speedY * damping) * dt;
+            item.pushX += item.speedX * dt;
+            item.pushY += item.speedY * dt;
+            item.x = trackX + item.pushX;
+            item.y = trackY + item.pushY;
+            if (returning && Math.hypot(item.pushX, item.pushY) < 1 && Math.hypot(item.speedX, item.speedY) < 5) {
+                item.state = 'track';
+            }
+        }
+
+        function fly(item, dt) {
+            const maxX = W - item.w * size;
+            const maxY = H - item.h * size;
+            const drag = Math.exp(-AIR_DRAG * dt);
+            item.speedX *= drag;
+            item.speedY *= drag;
+            item.x += item.speedX * dt;
+            item.y += item.speedY * dt;
+            if (item.x < 0 || item.x > maxX) {
+                item.speedX = Math.abs(item.speedX) * BOUNCE * (item.x < 0 ? 1 : -1);
+                item.x = item.x < 0 ? 0 : maxX;
+                item.spin *= -BOUNCE;
+            }
+            if (item.y < 0 || item.y > maxY) {
+                item.speedY = Math.abs(item.speedY) * BOUNCE * (item.y < 0 ? 1 : -1);
+                item.y = item.y < 0 ? 0 : maxY;
+                item.spin *= -BOUNCE;
+            }
+            item.angle += item.spin * dt;
+            if (Math.hypot(item.speedX, item.speedY) < 80) {
+                item.angle -= Math.round(item.angle / 360) * 360;
+                item.state = 'returning';
+            }
+        }
+
+        function draw(dt = 0) {
+            for (const item of items) {
+                const [trackX, trackY] = trackPosition(item);
+                if (item.state === 'thrown') {
+                    fly(item, dt);
+                } else {
+                    if (item.state !== 'held') followTrack(item, trackX, trackY, dt);
+                    item.spin += (-item.angle * RETURN_SPRING - item.spin * RETURN_DAMPING) * dt;
+                    item.angle += item.spin * dt;
+                }
+                item.pushX = item.x - trackX;
+                item.pushY = item.y - trackY;
+                const scale = item.state === 'held' ? 1.12 : 1;
+                item.el.style.transform = `translate3d(${item.x}px, ${item.y}px, 0) rotate(${item.angle}deg) scale(${scale})`;
             }
         }
 
@@ -181,7 +237,7 @@
         function tick(now) {
             if (last !== undefined) {
                 const dt = Math.min(now - last, 50) / 1000;
-                lap = (lap + dt / LAP_SECONDS) % 1;
+                if (!reducedMotion) lap = (lap + dt / LAP_SECONDS) % 1;
                 draw(dt);
             }
             last = now;
@@ -191,15 +247,81 @@
         layout();
         addEventListener('resize', layout);
         addEventListener('pointermove', e => {
-            if (e.pointerType !== 'mouse') return;
+            if (e.pointerType !== 'mouse' || reducedMotion) return;
             mouse.x = e.clientX;
             mouse.y = e.clientY;
             mouse.active = true;
         });
         document.documentElement.addEventListener('pointerleave', () => { mouse.active = false; });
-        if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
-            requestAnimationFrame(tick);
+
+        const grabs = new Map();
+        let topLayer = 1;
+
+        function photoAt(x, y) {
+            const slack = 10;
+            let best = null;
+            let bestDistance = Infinity;
+            for (const item of items) {
+                if (item.state === 'held') continue;
+                const dx = Math.abs(x - item.x - item.w * size / 2);
+                const dy = Math.abs(y - item.y - item.h * size / 2);
+                const distance = Math.hypot(dx, dy);
+                if (dx < item.w * size / 2 + slack && dy < item.h * size / 2 + slack && distance < bestDistance) {
+                    best = item;
+                    bestDistance = distance;
+                }
+            }
+            return best;
         }
+
+        addEventListener('pointerdown', e => {
+            if (e.pointerType === 'mouse') return;
+            mouse.active = false;
+            const item = photoAt(e.clientX, e.clientY);
+            if (!item) return;
+            item.state = 'held';
+            item.speedX = item.speedY = 0;
+            item.el.style.zIndex = ++topLayer;
+            grabs.set(e.pointerId, {
+                item,
+                gripX: e.clientX - item.x,
+                gripY: e.clientY - item.y,
+                trail: [{ x: e.clientX, y: e.clientY, time: e.timeStamp }],
+            });
+        });
+
+        addEventListener('pointermove', e => {
+            const grab = grabs.get(e.pointerId);
+            if (!grab) return;
+            grab.item.x = e.clientX - grab.gripX;
+            grab.item.y = e.clientY - grab.gripY;
+            grab.trail.push({ x: e.clientX, y: e.clientY, time: e.timeStamp });
+            while (grab.trail.length > 2 && e.timeStamp - grab.trail[0].time > 100) grab.trail.shift();
+        });
+
+        function release(e) {
+            const grab = grabs.get(e.pointerId);
+            if (!grab) return;
+            grabs.delete(e.pointerId);
+            const { item, trail } = grab;
+            const first = trail[0];
+            const latest = trail[trail.length - 1];
+            const seconds = (latest.time - first.time) / 1000;
+            const heldStill = e.timeStamp - latest.time > 80;
+            if (seconds > 0 && !heldStill) {
+                const vx = (latest.x - first.x) / seconds;
+                const vy = (latest.y - first.y) / seconds;
+                const limit = Math.min(1, MAX_THROW / (Math.hypot(vx, vy) || 1));
+                item.speedX = vx * limit;
+                item.speedY = vy * limit;
+                item.spin = item.speedX * 0.35;
+            }
+            item.state = 'thrown';
+        }
+        addEventListener('pointerup', release);
+        addEventListener('pointercancel', release);
+
+        requestAnimationFrame(tick);
     </script>
 </body>
 </html>
