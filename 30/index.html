@@ -39,10 +39,15 @@
         .cutouts {
             position: fixed;
             inset: 0;
-            width: 100%;
-            height: 100%;
-            object-fit: cover;
+            overflow: hidden;
             pointer-events: none;
+        }
+
+        .cutouts img {
+            position: absolute;
+            top: 0;
+            left: 0;
+            will-change: transform;
         }
 
         .copy {
@@ -64,13 +69,134 @@
             font-weight: 400;
             letter-spacing: 0.02em;
         }
+
+        @media (max-width: 900px) and (orientation: portrait) {
+            .copy {
+                max-width: 44vw;
+                padding: 0;
+            }
+        }
     </style>
 </head>
 <body>
-    <img class="cutouts" src="kvietimaswebnew.png" alt="">
+    <div class="cutouts" aria-hidden="true">
+        <img src="cutouts/cat.webp" width="411" height="300" alt="">
+        <img src="cutouts/denim.webp" width="220" height="330" alt="">
+        <img src="cutouts/skater.webp" width="193" height="367" alt="">
+        <img src="cutouts/maroon.webp" width="138" height="430" alt="">
+        <img src="cutouts/drink.webp" width="306" height="353" alt="">
+        <img src="cutouts/sunglasses.webp" width="320" height="436" alt="">
+        <img src="cutouts/crouch.webp" width="215" height="509" alt="">
+        <img src="cutouts/skirt.webp" width="206" height="735" alt="">
+        <img src="cutouts/alpaca.webp" width="199" height="432" alt="">
+        <img src="cutouts/crying.webp" width="219" height="283" alt="">
+        <img src="cutouts/kick.webp" width="247" height="376" alt="">
+        <img src="cutouts/helmet.webp" width="394" height="275" alt="">
+        <img src="cutouts/beanie.webp" width="473" height="429" alt="">
+        <img src="cutouts/pinkhair.webp" width="285" height="429" alt="">
+        <img src="cutouts/bucket.webp" width="262" height="235" alt="">
+        <img src="cutouts/bike.webp" width="314" height="294" alt="">
+        <img src="cutouts/fleece.webp" width="242" height="475" alt="">
+        <img src="cutouts/redhat.webp" width="249" height="296" alt="">
+    </div>
     <div class="copy">
         <p class="date">June 19, 2027</p>
         <p class="soon">More information coming soon</p>
     </div>
+    <script>
+        const LAP_SECONDS = 50;
+        const MOUSE_PULL = 0.18;
+
+        const frame = document.querySelector('.cutouts');
+        const items = [...frame.children].map(el => {
+            const ratio = el.getAttribute('width') / el.getAttribute('height');
+            const h = Math.min(1 / Math.sqrt(ratio), 1.35);
+            const w = h * ratio;
+            return { el, w, h, slot: Math.max(w, h) };
+        });
+        const totalSlots = items.reduce((sum, item) => sum + item.slot, 0);
+        let slotStart = 0;
+        for (const item of items) {
+            item.offset = (slotStart + item.slot / 2) / totalSlots;
+            slotStart += item.slot;
+        }
+
+        let W, H, size;
+        let lap = 0;
+        const mouse = { x: 0, y: 0, targetX: 0, targetY: 0, pull: 0, active: false };
+
+        function layout() {
+            W = frame.clientWidth;
+            H = frame.clientHeight;
+            size = Math.min(2 * (W + H) / (totalSlots + 4), 0.24 * Math.min(W, H));
+            for (const { el, w, h } of items) {
+                el.style.width = w * size + 'px';
+                el.style.height = h * size + 'px';
+            }
+            draw();
+        }
+
+        // Each photo stays flush with the screen edge, so its own size sets how far in its track sits.
+        function draw() {
+            const across = W - size;
+            const down = H - size;
+            for (const { el, w, h, offset } of items) {
+                const maxX = W - w * size;
+                const maxY = H - h * size;
+                let d = ((offset + lap) % 1) * 2 * (across + down);
+                let x, y;
+                if (d < across) {
+                    x = d / across * maxX;
+                    y = 0;
+                } else if ((d -= across) < down) {
+                    x = maxX;
+                    y = d / down * maxY;
+                } else if ((d -= down) < across) {
+                    x = (1 - d / across) * maxX;
+                    y = maxY;
+                } else {
+                    x = 0;
+                    y = (1 - (d - across) / down) * maxY;
+                }
+                const dx = mouse.x - (x + w * size / 2);
+                const dy = mouse.y - (y + h * size / 2);
+                const reach = 1.5 * size;
+                const pull = mouse.pull * MOUSE_PULL / (1 + (dx * dx + dy * dy) / (reach * reach)) ** 2;
+                el.style.transform = `translate3d(${x + dx * pull}px, ${y + dy * pull}px, 0)`;
+            }
+        }
+
+        let last;
+        function tick(now) {
+            if (last !== undefined) {
+                const dt = Math.min(now - last, 100);
+                lap = (lap + dt / 1000 / LAP_SECONDS) % 1;
+                const ease = 1 - Math.exp(-dt / 200);
+                mouse.x += (mouse.targetX - mouse.x) * ease;
+                mouse.y += (mouse.targetY - mouse.y) * ease;
+                mouse.pull += ((mouse.active ? 1 : 0) - mouse.pull) * ease;
+                draw();
+            }
+            last = now;
+            requestAnimationFrame(tick);
+        }
+
+        layout();
+        addEventListener('resize', layout);
+        addEventListener('pointermove', e => {
+            if (e.pointerType !== 'mouse') return;
+            mouse.targetX = e.clientX;
+            mouse.targetY = e.clientY;
+            if (mouse.pull < 0.01) {
+                mouse.x = e.clientX;
+                mouse.y = e.clientY;
+            }
+            mouse.active = true;
+        });
+        document.documentElement.addEventListener('pointerleave', () => { mouse.active = false; });
+        if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+            requestAnimationFrame(tick);
+        }
+    </script>
 </body>
 </html>
