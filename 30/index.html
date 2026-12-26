@@ -84,24 +84,24 @@
 </head>
 <body>
     <div class="cutouts" aria-hidden="true">
-        <img src="cutouts/cat.webp" width="411" height="300" alt="">
-        <img src="cutouts/denim.webp" width="220" height="330" alt="">
-        <img src="cutouts/skater.webp" width="193" height="367" alt="">
-        <img src="cutouts/maroon.webp" width="138" height="430" alt="">
-        <img src="cutouts/drink.webp" width="306" height="353" alt="">
-        <img src="cutouts/sunglasses.webp" width="320" height="436" alt="">
-        <img src="cutouts/crouch.webp" width="215" height="509" alt="">
-        <img src="cutouts/skirt.webp" width="206" height="735" alt="">
-        <img src="cutouts/alpaca.webp" width="199" height="432" alt="">
-        <img src="cutouts/crying.webp" width="219" height="283" alt="">
-        <img src="cutouts/kick.webp" width="247" height="376" alt="">
-        <img src="cutouts/helmet.webp" width="394" height="275" alt="">
-        <img src="cutouts/beanie.webp" width="473" height="429" alt="">
-        <img src="cutouts/pinkhair.webp" width="285" height="429" alt="">
-        <img src="cutouts/bucket.webp" width="262" height="235" alt="">
-        <img src="cutouts/bike.webp" width="314" height="294" alt="">
-        <img src="cutouts/fleece.webp" width="242" height="475" alt="">
-        <img src="cutouts/redhat.webp" width="249" height="296" alt="">
+        <img src="cutouts2/kvietimas_0032_5854995526850384224.png" width="402" height="362" alt="">
+        <img src="cutouts2/kvietimas_0035_5854995526850384217.png" width="195" height="368" alt="">
+        <img src="cutouts2/kvietimas_0006_5854995526850384264.png" width="317" height="385" alt="">
+        <img src="cutouts2/kvietimas_0015_5854995526850384247.png" width="138" height="433" alt="">
+        <img src="cutouts2/kvietimas_0025_5854995526850384235.png" width="451" height="406" alt="">
+        <img src="cutouts2/kvietimas_0037_5854995526850384215.png" width="207" height="731" alt="">
+        <img src="cutouts2/kvietimas_0020_5854995526850384245.png" width="310" height="358" alt="">
+        <img src="cutouts2/kvietimas_0000_nose-right.png" width="795" height="645" data-scale="1.2" alt="">
+        <img src="cutouts2/kvietimas_0013_5854995526850384250.png" width="237" height="524" alt="">
+        <img src="cutouts2/kvietimas_0038_5854995526850384214.png" width="320" height="351" alt="">
+        <img src="cutouts2/kvietimas_0019_5854995526850384246.png" width="159" height="407" alt="">
+        <img src="cutouts2/kvietimas_0034_5854995526850384221.png" width="394" height="278" alt="">
+        <img src="cutouts2/kvietimas_0036_5854995526850384216.png" width="242" height="482" alt="">
+        <img src="cutouts2/kvietimas_0031_5854995526850384225.png" width="656" height="1026" alt="">
+        <img src="cutouts2/kvietimas_0027_5854995526850384230.png" width="400" height="802" alt="">
+        <img src="cutouts2/kvietimas_0001_kick-left.png" width="387" height="394" data-scale="1.2" alt="">
+        <img src="cutouts2/kvietimas_0011_5854995526850384254.png" width="230" height="334" alt="">
+        <img src="cutouts2/kvietimas_0039_5854995526850384213.png" width="315" height="295" alt="">
     </div>
     <div class="copy">
         <p class="date">June 19, 2027</p>
@@ -122,7 +122,7 @@
         const frame = document.querySelector('.cutouts');
         const items = [...frame.children].map(el => {
             const ratio = el.getAttribute('width') / el.getAttribute('height');
-            const h = Math.min(1 / Math.sqrt(ratio), 1.35);
+            const h = Math.min(1 / Math.sqrt(ratio), 1.35) * (el.dataset.scale || 1);
             const w = h * ratio;
             return { el, w, h, slot: Math.max(w, h), x: 0, y: 0, pushX: 0, pushY: 0, speedX: 0, speedY: 0, angle: 0, spin: 0, state: 'track' };
         });
