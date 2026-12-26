@@ -105,14 +105,16 @@
     </div>
     <script>
         const LAP_SECONDS = 50;
-        const MOUSE_PULL = 0.18;
+        const FIELD_RADIUS = 1.4; // in average photo sizes
+        const SPRING = 110;
+        const DAMPING = 11;
 
         const frame = document.querySelector('.cutouts');
         const items = [...frame.children].map(el => {
             const ratio = el.getAttribute('width') / el.getAttribute('height');
             const h = Math.min(1 / Math.sqrt(ratio), 1.35);
             const w = h * ratio;
-            return { el, w, h, slot: Math.max(w, h) };
+            return { el, w, h, slot: Math.max(w, h), pushX: 0, pushY: 0, speedX: 0, speedY: 0 };
         });
         const totalSlots = items.reduce((sum, item) => sum + item.slot, 0);
         let slotStart = 0;
@@ -123,7 +125,7 @@
 
         let W, H, size;
         let lap = 0;
-        const mouse = { x: 0, y: 0, targetX: 0, targetY: 0, pull: 0, active: false };
+        const mouse = { x: 0, y: 0, active: false };
 
         function layout() {
             W = frame.clientWidth;
@@ -137,45 +139,50 @@
         }
 
         // Each photo stays flush with the screen edge, so its own size sets how far in its track sits.
-        function draw() {
+        function trackPosition({ w, h, offset }) {
             const across = W - size;
             const down = H - size;
-            for (const { el, w, h, offset } of items) {
-                const maxX = W - w * size;
-                const maxY = H - h * size;
-                let d = ((offset + lap) % 1) * 2 * (across + down);
-                let x, y;
-                if (d < across) {
-                    x = d / across * maxX;
-                    y = 0;
-                } else if ((d -= across) < down) {
-                    x = maxX;
-                    y = d / down * maxY;
-                } else if ((d -= down) < across) {
-                    x = (1 - d / across) * maxX;
-                    y = maxY;
-                } else {
-                    x = 0;
-                    y = (1 - (d - across) / down) * maxY;
+            const maxX = W - w * size;
+            const maxY = H - h * size;
+            let d = ((offset + lap) % 1) * 2 * (across + down);
+            if (d < across) return [d / across * maxX, 0];
+            d -= across;
+            if (d < down) return [maxX, d / down * maxY];
+            d -= down;
+            if (d < across) return [(1 - d / across) * maxX, maxY];
+            d -= across;
+            return [0, (1 - d / down) * maxY];
+        }
+
+        function draw(dt = 0) {
+            const radius = FIELD_RADIUS * size;
+            for (const item of items) {
+                const [x, y] = trackPosition(item);
+                let targetX = 0;
+                let targetY = 0;
+                if (mouse.active) {
+                    const dx = x + item.w * size / 2 - mouse.x;
+                    const dy = y + item.h * size / 2 - mouse.y;
+                    const distance = Math.hypot(dx, dy) || 1;
+                    if (distance < radius) {
+                        targetX = dx / distance * (radius - distance);
+                        targetY = dy / distance * (radius - distance);
+                    }
                 }
-                const dx = mouse.x - (x + w * size / 2);
-                const dy = mouse.y - (y + h * size / 2);
-                const reach = 1.5 * size;
-                const pull = mouse.pull * MOUSE_PULL / (1 + (dx * dx + dy * dy) / (reach * reach)) ** 2;
-                el.style.transform = `translate3d(${x + dx * pull}px, ${y + dy * pull}px, 0)`;
+                item.speedX += ((targetX - item.pushX) * SPRING - item.speedX * DAMPING) * dt;
+                item.speedY += ((targetY - item.pushY) * SPRING - item.speedY * DAMPING) * dt;
+                item.pushX += item.speedX * dt;
+                item.pushY += item.speedY * dt;
+                item.el.style.transform = `translate3d(${x + item.pushX}px, ${y + item.pushY}px, 0)`;
             }
         }
 
         let last;
         function tick(now) {
             if (last !== undefined) {
-                const dt = Math.min(now - last, 100);
-                lap = (lap + dt / 1000 / LAP_SECONDS) % 1;
-                const ease = 1 - Math.exp(-dt / 200);
-                mouse.x += (mouse.targetX - mouse.x) * ease;
-                mouse.y += (mouse.targetY - mouse.y) * ease;
-                mouse.pull += ((mouse.active ? 1 : 0) - mouse.pull) * ease;
-                draw();
+                const dt = Math.min(now - last, 50) / 1000;
+                lap = (lap + dt / LAP_SECONDS) % 1;
+                draw(dt);
             }
             last = now;
             requestAnimationFrame(tick);
@@ -185,12 +192,8 @@
         addEventListener('resize', layout);
         addEventListener('pointermove', e => {
             if (e.pointerType !== 'mouse') return;
-            mouse.targetX = e.clientX;
-            mouse.targetY = e.clientY;
-            if (mouse.pull < 0.01) {
-                mouse.x = e.clientX;
-                mouse.y = e.clientY;
-            }
+            mouse.x = e.clientX;
+            mouse.y = e.clientY;
             mouse.active = true;
         });
         document.documentElement.addEventListener('pointerleave', () => { mouse.active = false; });
